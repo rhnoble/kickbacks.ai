@@ -209,9 +209,11 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
     await setupBootCanary(adapter, debugCtl, ctx);
 
     const pf = adapter.preflight();
+    const codexPf = codexAdapter?.preflight();
     dlog("ext", "preflight", { compatible: pf.compatible, version: pf.version });
-    if (!pf.compatible) {
-      statusBar.set({ kind: "incompatible", version: pf.version ?? "unknown" });
+    if (!pf.compatible && !codexPf?.compatible) {
+      statusBar.set({ kind: "incompatible",
+        version: pf.version ?? codexPf?.version ?? "unknown" });
       return;
     }
 
@@ -243,7 +245,7 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
       client: consentClient, ctx, vsc: vscode,
       dlog: (msg) => dlog("ext", "consent", { msg }),
     });
-    const ccVersion = pf.version ?? "unknown";
+    const ccVersion = (pf.compatible ? pf.version : codexPf?.version) ?? "unknown";
     session.set({ ccVersion });
 
     // ─── Earnings ───────────────────────────────────────────────────

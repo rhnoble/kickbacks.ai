@@ -11,7 +11,7 @@ vi.mock("../src/log", () => ({ debugEnabled: () => false, dlog: () => {},
   LOG_PATH: "/tmp/test-log" }));
 
 import { activate, deactivate, __wireForTest } from "../src/extension";
-import { makeContext } from "./mocks/vscode";
+import { commands, makeContext } from "./mocks/vscode";
 import { ImpressionDedupe } from "../src/metrics/dedupe";
 
 it("loopback impression path dedupes per adId (one bill per ad)", () => {
@@ -96,6 +96,32 @@ describe("extension orchestration", { timeout: 15_000 }, () => {
     await activate(makeContext() as never);
     await new Promise((r) => setTimeout(r, 10));
     expect(codexAdapter.restore).toHaveBeenCalled();
+    await deactivate();
+  });
+
+  it("Codex-only compatible target registers normal commands when Claude Code is absent", async () => {
+    commands._handlers.clear();
+    const adapter = {
+      name: "claude-code",
+      preflight: () => ({ ok: true, compatible: false, version: null,
+        reason: "target not found" }),
+      version: () => null,
+      applyPatch: vi.fn(() => ({ ok: false, reason: "target not found" })),
+      restore: vi.fn(() => ({ ok: true, restored: false })),
+    };
+    const codexAdapter = {
+      name: "codex",
+      preflight: () => ({ ok: true, compatible: true, version: "26.513.21555" }),
+      version: () => "26.513.21555",
+      applyPatch: vi.fn(() => ({ ok: true })),
+      restore: vi.fn(() => ({ ok: true, restored: true })),
+    };
+    const sb = { set: vi.fn(), dispose() {} };
+    __wireForTest({ adapter, codexAdapter, statusBar: sb });
+    await activate(makeContext() as never);
+    expect(commands._handlers.has("kickbacks.signIn")).toBe(true);
+    expect(sb.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "incompatible" }));
     await deactivate();
   });
 

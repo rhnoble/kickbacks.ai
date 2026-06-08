@@ -159,31 +159,35 @@ export async function setupWebviewInjection(
     return { lbInfo, reapplyCodex: null, cycleReassert: null };
   }
 
-  const res = adapter.applyPatch(patchParams);
-  dlog("ext", "applyPatch", { ok: res.ok, reason: res.reason });
-  if (res.ok) {
-    desyncState.lastApplyAt = Date.now();
-    void statusBarShowActive();
-  }
-  else statusBar.set({ kind: "incompatible", version: ccVersion });
-
   // S9: patch Codex with the SAME ad/loopback params.
-  const applyCodex = (): void => {
-    if (!codexAdapter) return;
-    if (port < 0) { dlog("ext", "codex.skip", { reason: "no-loopback" }); return; }
+  const applyCodex = (): boolean => {
+    if (!codexAdapter) return false;
     try {
       const cpf = codexAdapter.preflight();
       if (!cpf.compatible) {
         dlog("ext", "codex.skip", { reason: cpf.reason });
-        return;
+        return false;
       }
       const cr = codexAdapter.applyPatch(patchParams);
       dlog("ext", "codex.applyPatch", { ok: cr.ok, reason: cr.reason });
+      return !!cr.ok;
     } catch (e) {
       dlog("ext", "codex.error", { msg: errMsg(e) });
+      return false;
     }
   };
-  const reapplyCodex = applyCodex;
+
+  const res = adapter.applyPatch(patchParams);
+  dlog("ext", "applyPatch", { ok: res.ok, reason: res.reason });
+  const codexOk = applyCodex();
+  if (res.ok || codexOk) {
+    desyncState.lastApplyAt = Date.now();
+    void statusBarShowActive();
+  } else {
+    statusBar.set({ kind: "incompatible", version: ccVersion });
+  }
+
+  const reapplyCodex = (): void => { void applyCodex(); };
   actx.timers.push(setTimeout(applyCodex, 10_000));
 
   // Reassert the injection on a timer.
